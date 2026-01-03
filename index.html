@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>نظام تتبع الأرباح</title>
+
+<!-- مكتبة الرسم البياني -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    font-family: Arial;
+    direction: rtl;
+    background: #f0f2f5;
+}
+.container {
+    max-width: 420px;
+    margin: 20px auto;
+}
+.card {
+    background: white;
+    padding: 18px;
+    border-radius: 10px;
+    margin-bottom: 15px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+}
+input, button {
+    width: 100%;
+    margin: 6px 0;
+    padding: 9px;
+}
+button {
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.calc {
+    background: #2e86de;
+    color: white;
+}
+.summary {
+    background: #555;
+    color: white;
+}
+.negative {
+    color: red;
+    font-weight: bold;
+}
+canvas {
+    margin-top: 10px;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<div class="card">
+<h3>📊 إدخال بيانات اليوم</h3>
+
+<label>أيام العمل في الأسبوع</label>
+<input type="number" id="daysPerWeek" value="3">
+
+<label>ربح اليوم (ريال)</label>
+<input type="number" id="profit">
+
+<label>تكلفة البنزين اليوم (ريال)</label>
+<input type="number" id="fuel">
+
+<button class="calc" onclick="calculate()">احسب واحفظ</button>
+
+<div id="result"></div>
+</div>
+
+<div class="card">
+<button class="summary" onclick="weekly()">📅 ملخص أسبوعي</button>
+<button class="summary" onclick="monthly()">📈 ملخص شهري</button>
+</div>
+
+<div class="card">
+<h3>📉 الرسم البياني (آخر 7 أيام)</h3>
+<canvas id="myChart"></canvas>
+</div>
+
+</div>
+
+<script>
+const OIL_MONTHLY = 200;
+let chart;
+
+function calculate() {
+    const daysPerWeek = +daysPerWeekInput.value;
+    const profit = +profitInput.value;
+    const fuel = +fuelInput.value;
+
+    const oilPerDay = OIL_MONTHLY / (daysPerWeek * 4);
+    const total = fuel + oilPerDay;
+    const net = profit - total;
+
+    const today = new Date().toISOString().slice(0,10);
+    localStorage.setItem(today, JSON.stringify({ net }));
+
+    result.innerHTML = `
+        🛢️ زيت اليوم: ${oilPerDay.toFixed(2)}<br>
+        📉 المصاريف: ${total.toFixed(2)}<br>
+        <span class="${net < 0 ? 'negative' : ''}">
+        💰 الصافي: ${net.toFixed(2)}
+        </span>
+        ${net < 0 ? "<br>⚠️ خسارة اليوم" : ""}
+    `;
+
+    drawChart();
+}
+
+function getLastDays(n) {
+    let labels = [], data = [];
+    for (let i = n-1; i >= 0; i--) {
+        let d = new Date();
+        d.setDate(d.getDate() - i);
+        let key = d.toISOString().slice(0,10);
+        labels.push(key.slice(5));
+        data.push(localStorage.getItem(key) ? JSON.parse(localStorage.getItem(key)).net : 0);
+    }
+    return { labels, data };
+}
+
+function drawChart() {
+    const ctx = document.getElementById('myChart');
+    const info = getLastDays(7);
+
+    if (chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: info.labels,
+            datasets: [{
+                label: 'الصافي اليومي',
+                data: info.data,
+                borderWidth: 2,
+                tension: 0.3
+            }]
+        }
+    });
+}
+
+function weekly() { summary(7, "أسبوعي"); }
+function monthly() { summary(30, "شهري"); }
+
+function summary(days, title) {
+    let sum = 0, count = 0;
+    for (let i = 0; i < days; i++) {
+        let d = new Date();
+        d.setDate(d.getDate() - i);
+        let key = d.toISOString().slice(0,10);
+        if (localStorage.getItem(key)) {
+            sum += JSON.parse(localStorage.getItem(key)).net;
+            count++;
+        }
+    }
+    result.innerHTML = `
+        📊 ملخص ${title}<br>
+        الأيام المسجلة: ${count}<br>
+        💰 الصافي: ${sum.toFixed(2)}
+    `;
+}
+
+drawChart();
+</script>
+
+</body>
+</html>
+/html>
