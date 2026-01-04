@@ -2,61 +2,83 @@
 <html lang="ar">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>نظام تتبع الأرباح</title>
 
-<!-- مكتبة الرسم البياني -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <style>
+.header {
+    text-align: center;
+    font-size: 22px;
+    font-weight: bold;
+    padding: 15px;
+    background: #2e86de;
+    color: white;
+    margin-bottom: 10px;
+}
+
 body {
     font-family: Arial;
     direction: rtl;
     background: #f0f2f5;
+    margin: 0;
 }
 .container {
-    max-width: 420px;
-    margin: 20px auto;
+    max-width: 520px;
+    margin: auto;
+    padding: 10px;
 }
 .card {
     background: white;
-    padding: 18px;
+    padding: 15px;
     border-radius: 10px;
     margin-bottom: 15px;
     box-shadow: 0 2px 6px rgba(0,0,0,0.1);
 }
-input, button {
+input, button, select {
     width: 100%;
     margin: 6px 0;
-    padding: 9px;
+    padding: 10px;
+    font-size: 16px;
 }
 button {
     border: none;
     border-radius: 6px;
     cursor: pointer;
 }
-.calc {
-    background: #2e86de;
-    color: white;
+.calc { background: #2e86de; color: white; }
+.summary { background: #555; color: white; }
+.delete { background: #c0392b; color: white; }
+.negative { color: red; font-weight: bold; }
+.positive { color: green; font-weight: bold; }
+
+table {
+    width: 100%;
+    border-collapse: collapse;
 }
-.summary {
-    background: #555;
-    color: white;
+th, td {
+    border-bottom: 1px solid #ddd;
+    padding: 6px;
+    text-align: center;
 }
-.negative {
-    color: red;
-    font-weight: bold;
-}
-canvas {
-    margin-top: 10px;
+th {
+    background: #eee;
 }
 </style>
 </head>
+
 <body>
+
+<div class="header">
+    IBRAHIM TARIQ OQ
+</div>
 
 <div class="container">
 
+<!-- إدخال اليوم -->
 <div class="card">
-<h3>📊 إدخال بيانات اليوم</h3>
+<h3>📊 بيانات اليوم</h3>
 
 <label>أيام العمل في الأسبوع</label>
 <input type="number" id="daysPerWeek" value="3">
@@ -72,13 +94,29 @@ canvas {
 <div id="result"></div>
 </div>
 
+<!-- أزرار -->
 <div class="card">
+<button class="summary" onclick="dailySummary()">🗓️ ملخص اليوم</button>
 <button class="summary" onclick="weekly()">📅 ملخص أسبوعي</button>
 <button class="summary" onclick="monthly()">📈 ملخص شهري</button>
 </div>
 
+<!-- حذف يوم -->
 <div class="card">
-<h3>📉 الرسم البياني (آخر 7 أيام)</h3>
+<h3>🗑️ حذف يوم محدد</h3>
+<select id="deleteDate"></select>
+<button class="delete" onclick="deleteSelectedDay()">حذف اليوم المختار</button>
+</div>
+
+<!-- جدول -->
+<div class="card">
+<h3>📋 جدول كل الأيام</h3>
+<div id="tableContainer"></div>
+</div>
+
+<!-- رسم -->
+<div class="card">
+<h3>📉 الصافي اليومي</h3>
 <canvas id="myChart"></canvas>
 </div>
 
@@ -88,60 +126,43 @@ canvas {
 const OIL_MONTHLY = 200;
 let chart;
 
+function todayKey() {
+    return new Date().toISOString().slice(0,10);
+}
+
 function calculate() {
-    const daysPerWeek = +daysPerWeekInput.value;
-    const profit = +profitInput.value;
-    const fuel = +fuelInput.value;
+    const daysPerWeek = +document.getElementById("daysPerWeek").value;
+    const profit = +document.getElementById("profit").value;
+    const fuel = +document.getElementById("fuel").value;
+
+    if (!daysPerWeek || !profit) {
+        alert("تأكد من إدخال البيانات");
+        return;
+    }
 
     const oilPerDay = OIL_MONTHLY / (daysPerWeek * 4);
     const total = fuel + oilPerDay;
     const net = profit - total;
 
-    const today = new Date().toISOString().slice(0,10);
-    localStorage.setItem(today, JSON.stringify({ net }));
+    localStorage.setItem(todayKey(), JSON.stringify({ net }));
 
-    result.innerHTML = `
-        🛢️ زيت اليوم: ${oilPerDay.toFixed(2)}<br>
-        📉 المصاريف: ${total.toFixed(2)}<br>
-        <span class="${net < 0 ? 'negative' : ''}">
-        💰 الصافي: ${net.toFixed(2)}
+    document.getElementById("result").innerHTML = `
+        🛢️ زيت اليوم: ${oilPerDay.toFixed(2)} ريال<br>
+        📉 المصاريف: ${total.toFixed(2)} ريال<br>
+        <span class="${net < 0 ? 'negative' : 'positive'}">
+        💰 الصافي: ${net.toFixed(2)} ريال
         </span>
-        ${net < 0 ? "<br>⚠️ خسارة اليوم" : ""}
     `;
 
-    drawChart();
+    refreshAll();
 }
 
-function getLastDays(n) {
-    let labels = [], data = [];
-    for (let i = n-1; i >= 0; i--) {
-        let d = new Date();
-        d.setDate(d.getDate() - i);
-        let key = d.toISOString().slice(0,10);
-        labels.push(key.slice(5));
-        data.push(localStorage.getItem(key) ? JSON.parse(localStorage.getItem(key)).net : 0);
-    }
-    return { labels, data };
-}
-
-function drawChart() {
-    const ctx = document.getElementById('myChart');
-    const info = getLastDays(7);
-
-    if (chart) chart.destroy();
-
-    chart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: info.labels,
-            datasets: [{
-                label: 'الصافي اليومي',
-                data: info.data,
-                borderWidth: 2,
-                tension: 0.3
-            }]
-        }
-    });
+function dailySummary() {
+    const data = localStorage.getItem(todayKey());
+    if (!data) return alert("لا توجد بيانات لليوم");
+    const net = JSON.parse(data).net;
+    document.getElementById("result").innerHTML =
+        `🗓️ صافي اليوم: <span class="${net<0?'negative':'positive'}">${net.toFixed(2)}</span>`;
 }
 
 function weekly() { summary(7, "أسبوعي"); }
@@ -149,25 +170,94 @@ function monthly() { summary(30, "شهري"); }
 
 function summary(days, title) {
     let sum = 0, count = 0;
-    for (let i = 0; i < days; i++) {
-        let d = new Date();
-        d.setDate(d.getDate() - i);
-        let key = d.toISOString().slice(0,10);
-        if (localStorage.getItem(key)) {
-            sum += JSON.parse(localStorage.getItem(key)).net;
+    for (let i=0;i<days;i++){
+        let d=new Date(); d.setDate(d.getDate()-i);
+        let k=d.toISOString().slice(0,10);
+        if(localStorage.getItem(k)){
+            sum+=JSON.parse(localStorage.getItem(k)).net;
             count++;
         }
     }
-    result.innerHTML = `
-        📊 ملخص ${title}<br>
-        الأيام المسجلة: ${count}<br>
-        💰 الصافي: ${sum.toFixed(2)}
-    `;
+    document.getElementById("result").innerHTML =
+        `📊 ملخص ${title}<br>الأيام: ${count}<br>الصافي: ${sum.toFixed(2)}`;
 }
 
-drawChart();
+function deleteSelectedDay() {
+    const date = document.getElementById("deleteDate").value;
+    if (!date) return;
+    if (confirm("هل أنت متأكد من حذف هذا اليوم؟")) {
+        localStorage.removeItem(date);
+        refreshAll();
+    }
+}
+
+function refreshAll() {
+    fillDeleteSelect();
+    buildTable();
+    drawChart();
+}
+
+function fillDeleteSelect() {
+    const sel = document.getElementById("deleteDate");
+    sel.innerHTML = "";
+    Object.keys(localStorage).sort().forEach(k=>{
+        if(k.match(/\d{4}-\d{2}-\d{2}/)){
+            let opt=document.createElement("option");
+            opt.value=k; opt.textContent=k;
+            sel.appendChild(opt);
+        }
+    });
+}
+
+function buildTable() {
+    let rows = "";
+    Object.keys(localStorage).sort().forEach(k=>{
+        if(k.match(/\d{4}-\d{2}-\d{2}/)){
+            let net = JSON.parse(localStorage.getItem(k)).net;
+            rows += `
+            <tr>
+                <td>${k}</td>
+                <td class="${net<0?'negative':'positive'}">${net.toFixed(2)}</td>
+            </tr>`;
+        }
+    });
+
+    document.getElementById("tableContainer").innerHTML = `
+    <table>
+        <tr><th>التاريخ</th><th>الصافي</th></tr>
+        ${rows || "<tr><td colspan='2'>لا توجد بيانات</td></tr>"}
+    </table>`;
+}
+
+function drawChart() {
+    const labels=[], data=[], colors=[];
+    Object.keys(localStorage).sort().forEach(k=>{
+        if(k.match(/\d{4}-\d{2}-\d{2}/)){
+            let net=JSON.parse(localStorage.getItem(k)).net;
+            labels.push(k.slice(5));
+            data.push(net);
+            colors.push(net<0?"red":"green");
+        }
+    });
+
+    if(chart) chart.destroy();
+
+    chart=new Chart(document.getElementById("myChart"),{
+        type:"bar",
+        data:{
+            labels,
+            datasets:[{
+                label:"الصافي",
+                data,
+                backgroundColor: colors
+            }]
+        }
+    });
+}
+
+refreshAll();
 </script>
 
 </body>
 </html>
-/html>
+
